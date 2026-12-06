@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+psycopg[binary]
+pwdlib[argon2]
+PyJWT
+email-validator
+opencv-python
+Pillow
+requests
+pytest
