@@ -35,6 +35,9 @@ def get_user_by_email(conn, email):
 def get_user_by_id(conn, user_id):
     return conn.execute("SELECT * FROM users WHERE user_id = %s", (user_id,)).fetchone()
 
+def update_username(conn, user_id, username):
+    conn.execute("UPDATE users SET username=%s WHERE user_id=%s", (username, user_id))
+
 def update_user_profile(conn, user_id, diet_type, calories, protein, carbs, fat):
     conn.execute(
         """UPDATE users SET diet_type=%s, daily_calorie_goal=%s, daily_protein_goal=%s,
