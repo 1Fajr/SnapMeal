@@ -1,4 +1,11 @@
 import json
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from auth import get_current_user
+
+router = APIRouter(prefix="/ai-nutrition", tags=["AI & Nutrition"])
 
 
 def validate_recipes_json(raw_response):
@@ -200,3 +207,58 @@ def generate_recipes(
         "message": "Recipes generated successfully",
         "recipes": enriched_recipes,
     }
+
+
+class RecipeGenerateRequest(BaseModel):
+    ingredients: List[str] = Field(..., min_length=1)
+    diet_type: Optional[str] = None
+    allergies: List[str] = Field(default_factory=list)
+    macro_goals: Optional[Dict[str, Any]] = None
+    servings: float = Field(default=1, gt=0)
+    timeout_seconds: float = Field(default=15, gt=0)
+
+
+class NutritionCalculateRequest(BaseModel):
+    calories: float
+    protein_g: float
+    carbohydrates_g: float
+    fat_g: float
+    base_servings: float = Field(..., gt=0)
+    requested_servings: float = Field(..., gt=0)
+
+
+def _default_ai_provider(payload: Dict[str, Any], timeout: float = 15) -> Dict[str, Any]:
+    # Default fallback provider when no external AI client is injected
+    raise TimeoutError("External AI provider is not configured")
+
+
+@router.post("/recipes/generate")
+def generate_recipes_endpoint(req: RecipeGenerateRequest, user=Depends(get_current_user)):
+    result = generate_recipes(
+        ingredients=req.ingredients,
+        diet_type=req.diet_type,
+        allergies=req.allergies,
+        macro_goals=req.macro_goals,
+        servings=req.servings,
+        ai_provider=_default_ai_provider,
+        timeout_seconds=req.timeout_seconds,
+    )
+    if not result["ok"]:
+        status_code = 504 if result["error_type"] == "timeout" else 400
+        raise HTTPException(status_code=status_code, detail=result)
+    return result
+
+
+@router.post("/nutrition/calculate")
+def calculate_nutrition_endpoint(req: NutritionCalculateRequest, user=Depends(get_current_user)):
+    nutrition_payload = {
+        "calories": req.calories,
+        "protein_g": req.protein_g,
+        "carbohydrates_g": req.carbohydrates_g,
+        "fat_g": req.fat_g,
+    }
+    return calculate_nutrition(
+        nutrition_data=nutrition_payload,
+        base_servings=req.base_servings,
+        requested_servings=req.requested_servings,
+    )
