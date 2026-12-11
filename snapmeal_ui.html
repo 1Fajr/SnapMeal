@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SnapMeal</title>
+<style>
+  :root { color-scheme: light; font: 16px system-ui, sans-serif; color: #24352b; background: #f5f6ef; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; }
+  header { background: #18392b; color: #fff; }
+  .top, main { max-width: 960px; margin: auto; padding: 20px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .brand { font: bold 30px Georgia, serif; color: #fff5d9; }
+  main { padding-block: 34px; }
+  h1, h2 { font-family: Georgia, serif; margin: 0 0 16px; }
+  h1 { font-size: clamp(30px, 6vw, 46px); }
+  h3 { margin-bottom: 8px; }
+  p { line-height: 1.55; }
+  .card { background: #fff; border: 1px solid #dce4d7; border-radius: 20px; padding: clamp(18px, 4vw, 32px); }
+  #auth { max-width: 480px; margin: 24px auto; }
+  form, label { display: grid; gap: 8px; }
+  form { gap: 16px; }
+  label { font-weight: 650; }
+  input, button { font: inherit; border-radius: 10px; min-height: 44px; padding: 10px 14px; }
+  input { border: 1px solid #87998a; width: 100%; }
+  button { border: 1px solid transparent; background: #286044; color: white; cursor: pointer; }
+  button.secondary { background: #edf3e9; color: #21402f; border-color: #d0decc; }
+  button:disabled { opacity: .62; cursor: wait; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #bc872f; outline-offset: 3px; }
+  nav, .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+  nav button { background: #e5eddf; color: #21402f; }
+  nav button[aria-current] { background: #286044; color: #fff; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; }
+  dl { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  dl div { background: #eef4ea; border-radius: 10px; padding: 10px; }
+  dd { margin: 4px 0 0; font-weight: 750; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid #dce4d7; }
+  #instructions { white-space: pre-line; }
+  #error { color: #a12626; }
+  #notice { color: #235338; }
+</style>
+</head>
+<body>
+<header><div class="top"><span class="brand">SnapMeal</span><button id="logout" class="secondary" hidden>Sign out</button></div></header>
+<main>
+  <section id="auth" class="card">
+    <h1 id="auth-title">Sign in</h1>
+    <form id="auth-form">
+      <label id="username-label" hidden>Username <input name="username" autocomplete="username" maxlength="50"></label>
+      <label>Email <input name="email" type="email" autocomplete="email" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button id="auth-submit">Sign in</button>
+    </form>
+    <p><button id="toggle-auth" class="secondary">Create an account</button></p>
+  </section>
+
+  <div id="workspace" hidden>
+    <h1>Your kitchen</h1>
+    <nav aria-label="SnapMeal">
+      <button data-page="recipes" aria-current="page">Recipes</button>
+      <button data-page="favorites">Favorites</button>
+      <button data-page="history">Meal history</button>
+    </nav>
+    <section id="recipes" class="grid">
+      <div class="card">
+        <h2>Recipe details</h2>
+        <form id="recipe-form">
+          <label>Recipe ID <input name="recipe_id" type="number" min="1" step="1" required></label>
+          <button>Open recipe</button>
+        </form>
+        <article id="recipe-details" hidden>
+          <h3 id="recipe-title"></h3>
+          <p id="recipe-meta"></p>
+          <h3>Ingredients</h3>
+          <ul id="ingredients"></ul>
+          <h3>Instructions</h3>
+          <p id="instructions"></p>
+          <button id="save-favorite">Save to favorites</button>
+        </article>
+      </div>
+      <div class="card">
+        <h2>Nutrition calculator</h2>
+        <p>Sample recipe · Chicken Salad<br>2 servings · 400 kcal · 40 g protein · 30 g carbs · 13.33 g fat</p>
+        <form id="nutrition-form">
+          <label>Servings <input name="servings" type="number" min="1" step="1" value="2" required></label>
+          <button>Calculate nutrition</button>
+        </form>
+        <div id="result" aria-live="polite" hidden>
+          <h3 id="result-title"></h3>
+          <dl>
+            <div><dt>Calories</dt><dd id="calories"></dd></div>
+            <div><dt>Protein</dt><dd id="protein"></dd></div>
+            <div><dt>Carbs</dt><dd id="carbs"></dd></div>
+            <div><dt>Fat</dt><dd id="fat"></dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+    <section id="favorites" class="card" hidden><h2>Favorites</h2><div id="favorites-list"></div></section>
+    <section id="history" class="card" hidden><h2>Meal history</h2><div id="history-list"></div></section>
+  </div>
+  <p id="notice" role="status"></p>
+  <p id="error" role="alert"></p>
+</main>
+<script>
+  const el = (id) => document.getElementById(id);
+  let token;
+  let registering = false;
+  let selectedRecipe;
+  let session = 0;
+  let listRequest = 0;
+
+  function clearMessages() {
+    el("error").textContent = "";
+    el("notice").textContent = "";
+  }
+
+  function signOut() {
+    session += 1;
+    token = undefined;
+    selectedRecipe = undefined;
+    el("auth").hidden = false;
+    el("workspace").hidden = true;
+    el("logout").hidden = true;
+    el("recipe-details").hidden = true;
+    el("result").hidden = true;
+    el("recipe-form").reset();
+    el("nutrition-form").reset();
+    el("favorites-list").replaceChildren();
+    el("history-list").replaceChildren();
+    clearMessages();
+    setAuthMode(false);
+    el("auth-form").elements.email.focus();
+  }
+
+  async function request(path, method = "GET", data) {
+    const currentSession = session;
+    const headers = {};
+    if (data !== undefined) headers["Content-Type"] = "application/json";
+    if (token) headers.Authorization = "Bearer " + token;
+    const response = await fetch(path, { method, headers, body: JSON.stringify(data) });
+    const body = await response.json().catch(() => null);
+    if (currentSession !== session) throw new DOMException("Session ended", "AbortError");
+    if (response.status === 401 && token) {
+      signOut();
+      throw new Error("Your session expired. Sign in again.");
+    }
+    if (!response.ok) {
+      const detail = body?.detail;
+      const message = Array.isArray(detail) ? detail.map((item) => item.msg).join(" ") : detail;
+      throw new Error(typeof message === "string" ? message : "Request failed (" + response.status + ").");
+    }
+    return body;
+  }
+
+  async function run(button, action) {
+    clearMessages();
+    button.disabled = true;
+    try {
+      await action();
+    } catch (error) {
+      if (error.name !== "AbortError") el("error").textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function onSubmit(id, action) {
+    const form = el(id);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      run(form.querySelector("button"), () => action(Object.fromEntries(new FormData(form))));
+    });
+  }
+
+  function setAuthMode(createAccount) {
+    registering = createAccount;
+    const form = el("auth-form");
+    el("auth-title").textContent = createAccount ? "Create an account" : "Sign in";
+    el("auth-submit").textContent = createAccount ? "Create account" : "Sign in";
+    el("toggle-auth").textContent = createAccount ? "Back to sign in" : "Create an account";
+    el("username-label").hidden = !createAccount;
+    form.elements.username.disabled = !createAccount;
+    form.elements.username.required = createAccount;
+    form.elements.password.minLength = createAccount ? 8 : 0;
+    form.elements.password.autocomplete = createAccount ? "new-password" : "current-password";
+  }
+
+  function showPage(page) {
+    document.querySelectorAll("[data-page]").forEach((button) => {
+      const current = button.dataset.page === page;
+      el(button.dataset.page).hidden = !current;
+      if (current) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+  }
+
+  async function openRecipe(id) {
+    selectedRecipe = undefined;
+    el("recipe-details").hidden = true;
+    const recipe = await request("/recipes/" + encodeURIComponent(id));
+    el("recipe-title").textContent = recipe.title;
+    el("recipe-meta").textContent = [
+      recipe.servings != null ? recipe.servings + " servings" : "",
+      recipe.prep_time_minutes != null ? recipe.prep_time_minutes + " min" : ""
+    ].filter(Boolean).join(" · ");
+    const ingredients = (recipe.ingredients ?? []).map((ingredient) => {
+      const item = document.createElement("li");
+      item.textContent = typeof ingredient === "string" ? ingredient :
+        [ingredient.quantity, ingredient.unit, ingredient.name].filter((value) => value != null).join(" ");
+      return item;
+    });
+    el("ingredients").replaceChildren(...ingredients);
+    el("instructions").textContent = Array.isArray(recipe.instructions) ? recipe.instructions.join("\n") : recipe.instructions ?? "";
+    selectedRecipe = id;
+    el("recipe-form").elements.recipe_id.value = id;
+    showPage("recipes");
+    el("recipe-details").hidden = false;
+  }
+
+  async function loadList(page) {
+    const favorite = page === "favorites";
+    const list = el(page + "-list");
+    const currentRequest = ++listRequest;
+    list.textContent = "Loading…";
+    try {
+      const records = await request(favorite ? "/favorites" : "/meal-history");
+      if (currentRequest !== listRequest) return;
+      list.replaceChildren();
+      if (!records.length) {
+        list.textContent = favorite ? "No saved recipes yet." : "No meals in your history yet.";
+        return;
+      }
+      for (const record of records) {
+        const row = document.createElement("div");
+        row.className = "row";
+        const view = document.createElement("button");
+        view.className = "secondary";
+        view.textContent = record.title;
+        view.onclick = () => run(view, () => openRecipe(record.recipe_id));
+        row.append(view);
+        if (favorite) {
+          const remove = document.createElement("button");
+          remove.className = "secondary";
+          remove.textContent = "Remove";
+          remove.setAttribute("aria-label", "Remove " + record.title + " from favorites");
+          remove.onclick = () => run(remove, async () => {
+            await request("/favorites/" + encodeURIComponent(record.recipe_id), "DELETE");
+            await loadList(page);
+          });
+          row.append(remove);
+        } else if (record.generated_at) {
+          const date = document.createElement("time");
+          date.dateTime = record.generated_at;
+          date.textContent = new Date(record.generated_at).toLocaleString();
+          row.append(date);
+        }
+        list.append(row);
+      }
+    } catch (error) {
+      if (currentRequest === listRequest) list.replaceChildren();
+      throw error;
+    }
+  }
+
+  setAuthMode(false);
+  el("toggle-auth").onclick = () => {
+    clearMessages();
+    setAuthMode(!registering);
+  };
+  el("logout").onclick = signOut;
+
+  onSubmit("auth-form", async (data) => {
+    el("toggle-auth").disabled = true;
+    try {
+      if (registering) {
+        await request("/auth/register", "POST", data);
+        setAuthMode(false);
+        el("auth-form").elements.password.value = "";
+        el("notice").textContent = "Account created. Sign in to continue.";
+        return;
+      }
+      const response = await request("/auth/login", "POST", data);
+      if (!response?.access_token) throw new Error("Sign-in did not return an access token.");
+      token = response.access_token;
+      el("auth-form").reset();
+      el("auth").hidden = true;
+      el("logout").hidden = false;
+      el("workspace").hidden = false;
+      showPage("recipes");
+    } finally {
+      el("toggle-auth").disabled = false;
+    }
+  });
+
+  document.querySelectorAll("[data-page]").forEach((button) => {
+    button.onclick = () => run(button, async () => {
+      const page = button.dataset.page;
+      showPage(page);
+      if (page !== "recipes") await loadList(page);
+    });
+  });
+
+  onSubmit("recipe-form", (data) => openRecipe(data.recipe_id));
+  el("save-favorite").onclick = () => run(el("save-favorite"), async () => {
+    await request("/favorites/" + encodeURIComponent(selectedRecipe), "POST");
+    el("notice").textContent = "Recipe saved to favorites.";
+  });
+
+  onSubmit("nutrition-form", async (data) => {
+    el("result").hidden = true;
+    const result = await request("/ai-nutrition/nutrition/calculate", "POST", {
+      calories: 400, protein_g: 40, carbohydrates_g: 30, fat_g: 13.33,
+      base_servings: 2, requested_servings: Number(data.servings)
+    });
+    el("result-title").textContent = "Nutrition for " + result.servings + " serving(s)";
+    el("calories").textContent = result.calories + " kcal";
+    el("protein").textContent = result.protein_g + " g";
+    el("carbs").textContent = result.carbohydrates_g + " g";
+    el("fat").textContent = result.fat_g + " g";
+    el("result").hidden = false;
+  });
+</script>
+</body>
+</html>
