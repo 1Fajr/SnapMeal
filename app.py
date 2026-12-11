@@ -311,11 +311,12 @@ st.markdown(
 )
 
 # Navigation Tabs
-tab1, tab2, tab3, tab4 = st.tabs([
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "📸 Ingredient Input",
     "🍳 Recipe Recommendations",
     "🔄 Ingredient Swaps",
     "⭐ Favorites",
+    "🕒 Meal History",
 ])
 
 # --- Tab 1: Ingredient Input (Member 3) ---
@@ -566,3 +567,36 @@ with tab4:
             st.write(f"- {fav}")
     else:
         st.caption("No favorite recipes saved yet.")
+with tab5:
+    st.subheader("🕒 Meal History")
+
+    if st.button("Load meal history", key="load_meal_history"):
+        st.session_state.pop("meal_history", None)
+
+        try:
+            history_response = requests.get(
+                f"{api_url}/meal-history",
+                headers={
+                    "Authorization": f"Bearer {st.session_state['access_token']}"
+                },
+                timeout=5,
+            )
+            history_response.raise_for_status()
+            history = history_response.json()
+
+            if not isinstance(history, list):
+                raise ValueError("Expected a list of meals")
+
+            st.session_state.meal_history = history
+
+        except (requests.RequestException, ValueError):
+            st.error("Could not load meal history. Check the API and try again.")
+
+    if "meal_history" in st.session_state:
+        if st.session_state.meal_history:
+            for meal in st.session_state.meal_history:
+                st.text(meal["title"])
+                if meal.get("generated_at"):
+                    st.caption(meal["generated_at"])
+        else:
+            st.info("No meals in your history yet.")
