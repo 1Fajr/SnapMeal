@@ -108,10 +108,17 @@ class _SQLiteCompatConnection:
             self._conn.rollback()
         self._conn.close()
 
+    def commit(self):
+        self._conn.commit()
+
+    def rollback(self):
+        self._conn.rollback()
+
+    def close(self):
+        self._conn.close()
+
     def execute(self, sql: str, params=()):
         q = sql.replace("%s", "?")
-        if "ON CONFLICT DO NOTHING" in q:
-            q = q.replace("ON CONFLICT DO NOTHING", "ON CONFLICT IGNORE")
         if "ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name" in q:
             q = q.replace(
                 "ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name",
