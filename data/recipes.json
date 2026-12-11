@@ -1,0 +1,374 @@
+[
+  {
+    "recipe_id": 1,
+    "created_for_user_id": 1,
+    "title": "Herb-Grilled Chicken Breast with Rice & Roasted Tomato",
+    "prep_time_minutes": 25,
+    "servings": 1,
+    "nutrition": {
+      "calories": 485,
+      "protein_g": 46,
+      "carbohydrates_g": 52,
+      "fat_g": 9.5
+    },
+    "ingredients": [
+      { "name": "chicken breast", "quantity": 150, "unit": "g", "is_optional": false },
+      { "name": "rice", "quantity": 150, "unit": "g", "is_optional": false },
+      { "name": "tomato", "quantity": 1, "unit": "piece", "is_optional": false },
+      { "name": "garlic", "quantity": 2, "unit": "clove", "is_optional": true },
+      { "name": "olive oil", "quantity": 1, "unit": "tsp", "is_optional": false }
+    ],
+    "instructions": [
+      "Pat 150 g chicken breast dry and season with 1 tsp olive oil, minced garlic, salt, and black pepper.",
+      "Grill or pan-sear over medium-high heat for 5–6 minutes per side until cooked through (74°C internal).",
+      "Serve alongside 150 g cooked white rice and halved tomatoes roasted with a pinch of salt."
+    ]
+  },
+  {
+    "recipe_id": 2,
+    "created_for_user_id": null,
+    "title": "Stuffed Green Bell Pepper & Bulgur Skillet",
+    "prep_time_minutes": 30,
+    "servings": 1,
+    "nutrition": {
+      "calories": 395,
+      "protein_g": 13,
+      "carbohydrates_g": 56,
+      "fat_g": 11.5
+    },
+    "ingredients": [
+      { "name": "green bell pepper", "quantity": 150, "unit": "g", "is_optional": false },
+      { "name": "bulgur", "quantity": 60, "unit": "g", "is_optional": false },
+      { "name": "tomato", "quantity": 1, "unit": "piece", "is_optional": false },
+      { "name": "onion", "quantity": 0.5, "unit": "piece", "is_optional": false },
+      { "name": "olive oil", "quantity": 1, "unit": "tsp", "is_optional": false }
+    ],
+    "instructions": [
+      "Simmer 60 g dry bulgur in 120 ml water for 12 minutes until tender, then fluff with a fork.",
+      "Sauté diced onion and green bell pepper in 1 tsp olive oil for 4 minutes until softened.",
+      "Stir in diced tomato, cooked bulgur, salt, and cumin, and cook 5 more minutes before serving."
+    ]
+  },
+  {
+    "recipe_id": 3,
+    "created_for_user_id": null,
+    "title": "High-Protein Egg, Spinach & Avocado Bowl",
+    "prep_time_minutes": 15,
+    "servings": 1,
+    "nutrition": {
+      "calories": 425,
+      "protein_g": 22,
+      "carbohydrates_g": 11,
+      "fat_g": 31.5
+    },
+    "ingredients": [
+      { "name": "egg", "quantity": 3, "unit": "piece", "is_optional": false },
+      { "name": "spinach", "quantity": 60, "unit": "g", "is_optional": false },
+      { "name": "avocado", "quantity": 0.5, "unit": "piece", "is_optional": false },
+      { "name": "tomato", "quantity": 1, "unit": "piece", "is_optional": true },
+      { "name": "olive oil", "quantity": 1, "unit": "tsp", "is_optional": false }
+    ],
+    "instructions": [
+      "Warm 1 tsp olive oil in a non-stick skillet over medium heat and wilt 60 g spinach with chopped tomato for 2 minutes.",
+      "Whisk 3 eggs with a pinch of salt and pepper, pour into the skillet, and gently scramble until just set.",
+      "Plate and top with half a sliced avocado and a squeeze of lemon if desired."
+    ]
+  },
+  {
+    "recipe_id": 4,
+    "created_for_user_id": 2,
+    "title": "Baked Salmon with Broccoli & Lemon",
+    "prep_time_minutes": 22,
+    "servings": 1,
+    "nutrition": {
+      "calories": 465,
+      "protein_g": 41,
+      "carbohydrates_g": 13,
+      "fat_g": 26.5
+    },
+    "ingredients": [
+      { "name": "salmon", "quantity": 150, "unit": "g", "is_optional": false },
+      { "name": "broccoli", "quantity": 150, "unit": "g", "is_optional": false },
+      { "name": "lemon", "quantity": 0.5, "unit": "piece", "is_optional": false },
+      { "name": "garlic", "quantity": 1, "unit": "clove", "is_optional": true },
+      { "name": "olive oil", "quantity": 1.5, "unit": "tsp", "is_optional": false }
+    ],
+    "instructions": [
+      "Preheat oven to 200°C and line a baking sheet with parchment paper.",
+      "Place 150 g salmon fillet and 150 g broccoli florets on the sheet; drizzle with 1.5 tsp olive oil, garlic, salt, and lemon juice.",
+      "Bake for 14–16 minutes until the salmon flakes easily with a fork and broccoli edges are lightly browned."
+    ]
+  },
+  {
+    "recipe_id": 5,
+    "created_for_user_id": null,
+    "title": "Spiced Red Lentil & Tomato Soup",
+    "prep_time_minutes": 25,
+    "servings": 2,
+    "nutrition": {
+      "calories": 680,
+      "protein_g": 40,
+      "carbohydrates_g": 96,
+      "fat_g": 15
+    },
+    "ingredients": [
+      { "name": "lentils", "quantity": 160, "unit": "g", "is_optional": false },
+      { "name": "tomato", "quantity": 2, "unit": "piece", "is_optional": false },
+      { "name": "onion", "quantity": 1, "unit": "piece", "is_optional": false },
+      { "name": "garlic", "quantity": 2, "unit": "clove", "is_optional": false },
+      { "name": "lemon", "quantity": 0.5, "unit": "piece", "is_optional": true },
+      { "name": "olive oil", "quantity": 2, "unit": "tsp", "is_optional": false }
+    ],
+    "instructions": [
+      "Sauté chopped onion and garlic in 2 tsp olive oil for 3 minutes until fragrant.",
+      "Add 160 g rinsed lentils, 2 chopped tomatoes, cumin, salt, and 600 ml water or broth; bring to a boil.",
+      "Simmer covered on low heat for 18–20 minutes until lentils soften, then finish with fresh lemon juice."
+    ]
+  },
+  {
+    "recipe_id": 6,
+    "created_for_user_id": null,
+    "title": "Cinnamon Baked Apple & Greek Yogurt Bowl",
+    "prep_time_minutes": 12,
+    "servings": 1,
+    "nutrition": {
+      "calories": 310,
+      "protein_g": 20,
+      "carbohydrates_g": 42,
+      "fat_g": 6.5
+    },
+    "ingredients": [
+      { "name": "apple", "quantity": 150, "unit": "g", "is_optional": false },
+      { "name": "greek yogurt", "quantity": 170, "unit": "g", "is_optional": false },
+      { "name": "oats", "quantity": 25, "unit": "g", "is_optional": true }
+    ],
+    "instructions": [
+      "Dice 150 g apple and simmer in a small pan with 2 tbsp water and 1/2 tsp cinnamon for 5–6 minutes until tender.",
+      "Spoon 170 g Greek yogurt into a bowl and layer the warm cinnamon apple on top.",
+      "Sprinkle 25 g rolled oats for crunch and serve immediately."
+    ]
+  },
+  {
+    "recipe_id": 7,
+    "created_for_user_id": null,
+    "title": "Banana Oat Protein Pancakes",
+    "prep_time_minutes": 15,
+    "servings": 1,
+    "nutrition": {
+      "calories": 370,
+      "protein_g": 18,
+      "carbohydrates_g": 48,
+      "fat_g": 11.5
+    },
+    "ingredients": [
+      { "name": "banana", "quantity": 1, "unit": "piece", "is_optional": false },
+      { "name": "oats", "quantity": 50, "unit": "g", "is_optional": false },
+      { "name": "egg", "quantity": 2, "unit": "piece", "is_optional": false }
+    ],
+    "instructions": [
+      "Blend 1 ripe banana, 50 g rolled oats, 2 eggs, 1/2 tsp baking powder, and a pinch of cinnamon until smooth.",
+      "Pour small rounds onto a lightly greased non-stick pan over medium-low heat.",
+      "Cook 2–3 minutes per side until bubbles form on top and golden brown underneath."
+    ]
+  },
+  {
+    "recipe_id": 8,
+    "created_for_user_id": null,
+    "title": "Mediterranean Cucumber, Tomato & Lettuce Salad",
+    "prep_time_minutes": 10,
+    "servings": 1,
+    "nutrition": {
+      "calories": 165,
+      "protein_g": 3,
+      "carbohydrates_g": 12,
+      "fat_g": 12
+    },
+    "ingredients": [
+      { "name": "cucumber", "quantity": 1, "unit": "piece", "is_optional": false },
+      { "name": "tomato", "quantity": 1, "unit": "piece", "is_optional": false },
+      { "name": "lettuce", "quantity": 2, "unit": "cup", "is_optional": false },
+      { "name": "lemon", "quantity": 0.5, "unit": "piece", "is_optional": false },
+      { "name": "olive oil", "quantity": 2, "unit": "tsp", "is_optional": false }
+    ],
+    "instructions": [
+      "Chop 1 cucumber, 1 tomato, and 2 cups crisp lettuce into bite-sized pieces.",
+      "Whisk 2 tsp olive oil, fresh lemon juice, salt, and dried oregano in a small bowl.",
+      "Toss the vegetables with the dressing right before serving so the greens stay crisp."
+    ]
+  },
+  {
+    "recipe_id": 9,
+    "created_for_user_id": null,
+    "title": "Garlic Mushroom & Spinach Pasta",
+    "prep_time_minutes": 20,
+    "servings": 1,
+    "nutrition": {
+      "calories": 440,
+      "protein_g": 16,
+      "carbohydrates_g": 68,
+      "fat_g": 11
+    },
+    "ingredients": [
+      { "name": "pasta", "quantity": 85, "unit": "g", "is_optional": false },
+      { "name": "mushroom", "quantity": 120, "unit": "g", "is_optional": false },
+      { "name": "spinach", "quantity": 60, "unit": "g", "is_optional": false },
+      { "name": "garlic", "quantity": 2, "unit": "clove", "is_optional": false },
+      { "name": "olive oil", "quantity": 2, "unit": "tsp", "is_optional": false }
+    ],
+    "instructions": [
+      "Boil 85 g dry pasta in salted water until al dente, reserving 3 tbsp pasta water before draining.",
+      "Sauté sliced mushrooms and minced garlic in 2 tsp olive oil for 5 minutes until golden.",
+      "Toss in fresh spinach, cooked pasta, and reserved pasta water for 1–2 minutes until glossy."
+    ]
+  },
+  {
+    "recipe_id": 10,
+    "created_for_user_id": null,
+    "title": "Crispy Herb-Roasted Potatoes with Chicken & Carrots",
+    "prep_time_minutes": 35,
+    "servings": 1,
+    "nutrition": {
+      "calories": 510,
+      "protein_g": 44,
+      "carbohydrates_g": 46,
+      "fat_g": 15
+    },
+    "ingredients": [
+      { "name": "chicken", "quantity": 150, "unit": "g", "is_optional": false },
+      { "name": "potato", "quantity": 180, "unit": "g", "is_optional": false },
+      { "name": "carrot", "quantity": 100, "unit": "g", "is_optional": false },
+      { "name": "garlic", "quantity": 2, "unit": "clove", "is_optional": true },
+      { "name": "olive oil", "quantity": 2, "unit": "tsp", "is_optional": false }
+    ],
+    "instructions": [
+      "Preheat oven to 210°C. Toss cubed potatoes and sliced carrots with 1 tsp olive oil, salt, and paprika; roast for 15 minutes.",
+      "Season 150 g chicken pieces with remaining 1 tsp olive oil, minced garlic, and black pepper, then add to the sheet pan.",
+      "Roast together for another 15–18 minutes until chicken is cooked through and potatoes are golden."
+    ]
+  },
+  {
+    "recipe_id": 11,
+    "created_for_user_id": null,
+    "title": "Creamy Strawberry & Banana Overnight Oats",
+    "prep_time_minutes": 10,
+    "servings": 1,
+    "nutrition": {
+      "calories": 355,
+      "protein_g": 19,
+      "carbohydrates_g": 54,
+      "fat_g": 6.5
+    },
+    "ingredients": [
+      { "name": "oats", "quantity": 50, "unit": "g", "is_optional": false },
+      { "name": "greek yogurt", "quantity": 120, "unit": "g", "is_optional": false },
+      { "name": "milk", "quantity": 100, "unit": "ml", "is_optional": false },
+      { "name": "strawberry", "quantity": 80, "unit": "g", "is_optional": false },
+      { "name": "banana", "quantity": 0.5, "unit": "piece", "is_optional": true }
+    ],
+    "instructions": [
+      "Combine 50 g rolled oats, 120 g Greek yogurt, and 100 ml milk in a jar and stir well.",
+      "Fold in diced strawberries and sliced banana, cover, and refrigerate for at least 4 hours or overnight.",
+      "Stir before eating and top with extra fresh berries if desired."
+    ]
+  },
+  {
+    "recipe_id": 12,
+    "created_for_user_id": null,
+    "title": "Mediterranean Chickpea & Lentil Power Bowl",
+    "prep_time_minutes": 20,
+    "servings": 1,
+    "nutrition": {
+      "calories": 430,
+      "protein_g": 21,
+      "carbohydrates_g": 62,
+      "fat_g": 10.5
+    },
+    "ingredients": [
+      { "name": "lentils", "quantity": 120, "unit": "g", "is_optional": false },
+      { "name": "cucumber", "quantity": 0.5, "unit": "piece", "is_optional": false },
+      { "name": "tomato", "quantity": 1, "unit": "piece", "is_optional": false },
+      { "name": "green bell pepper", "quantity": 75, "unit": "g", "is_optional": false },
+      { "name": "olive oil", "quantity": 1.5, "unit": "tsp", "is_optional": false },
+      { "name": "lemon", "quantity": 0.5, "unit": "piece", "is_optional": false }
+    ],
+    "instructions": [
+      "Rinse 120 g cooked brown or green lentils and place in a serving bowl.",
+      "Dice cucumber, tomato, and green bell pepper and toss with the lentils.",
+      "Dress with 1.5 tsp olive oil, fresh lemon juice, salt, and black pepper."
+    ]
+  },
+  {
+    "recipe_id": 13,
+    "created_for_user_id": null,
+    "title": "Spanish-Style Potato & Bell Pepper Omelette",
+    "prep_time_minutes": 25,
+    "servings": 1,
+    "nutrition": {
+      "calories": 415,
+      "protein_g": 21,
+      "carbohydrates_g": 32,
+      "fat_g": 22
+    },
+    "ingredients": [
+      { "name": "egg", "quantity": 3, "unit": "piece", "is_optional": false },
+      { "name": "potato", "quantity": 120, "unit": "g", "is_optional": false },
+      { "name": "bell pepper", "quantity": 75, "unit": "g", "is_optional": false },
+      { "name": "onion", "quantity": 0.5, "unit": "piece", "is_optional": false },
+      { "name": "olive oil", "quantity": 2, "unit": "tsp", "is_optional": false }
+    ],
+    "instructions": [
+      "Thinly slice 120 g potato, onion, and bell pepper; cook covered in a small non-stick skillet with 2 tsp olive oil for 10 minutes until tender.",
+      "Beat 3 eggs with salt and pepper, pour evenly over the vegetables, and cook on low heat for 5–6 minutes.",
+      "Slide onto a plate, flip back into the pan, and cook 2 more minutes until golden."
+    ]
+  },
+  {
+    "recipe_id": 14,
+    "created_for_user_id": null,
+    "title": "Citrus Avocado & Spinach Salad with Grilled Chicken",
+    "prep_time_minutes": 20,
+    "servings": 1,
+    "nutrition": {
+      "calories": 470,
+      "protein_g": 43,
+      "carbohydrates_g": 22,
+      "fat_g": 23
+    },
+    "ingredients": [
+      { "name": "chicken breast", "quantity": 140, "unit": "g", "is_optional": false },
+      { "name": "spinach", "quantity": 80, "unit": "g", "is_optional": false },
+      { "name": "avocado", "quantity": 0.5, "unit": "piece", "is_optional": false },
+      { "name": "orange", "quantity": 1, "unit": "piece", "is_optional": false },
+      { "name": "olive oil", "quantity": 1, "unit": "tsp", "is_optional": false }
+    ],
+    "instructions": [
+      "Season 140 g chicken breast with salt, pepper, and 1 tsp olive oil; pan-grill 5 minutes per side and slice.",
+      "Arrange fresh spinach leaves on a plate with segmented orange slices and sliced avocado.",
+      "Top with warm sliced chicken and drizzle with any remaining orange juice."
+    ]
+  },
+  {
+    "recipe_id": 15,
+    "created_for_user_id": null,
+    "title": "Mushroom & Cheese Egg White Scramble",
+    "prep_time_minutes": 12,
+    "servings": 1,
+    "nutrition": {
+      "calories": 325,
+      "protein_g": 28,
+      "carbohydrates_g": 7,
+      "fat_g": 20
+    },
+    "ingredients": [
+      { "name": "egg", "quantity": 3, "unit": "piece", "is_optional": false },
+      { "name": "mushroom", "quantity": 80, "unit": "g", "is_optional": false },
+      { "name": "cheese", "quantity": 30, "unit": "g", "is_optional": false },
+      { "name": "olive oil", "quantity": 1, "unit": "tsp", "is_optional": false }
+    ],
+    "instructions": [
+      "Sauté 80 g sliced mushrooms in 1 tsp olive oil over medium-high heat for 3–4 minutes until browned.",
+      "Lower heat, pour in 3 whisked eggs seasoned with salt and pepper, and fold gently.",
+      "Sprinkle 30 g shredded cheese just before eggs finish setting and serve warm."
+    ]
+  }
+]
