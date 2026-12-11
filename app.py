@@ -2,6 +2,8 @@ from pathlib import Path
 from PIL import Image
 import streamlit as st
 from transformers import pipeline
+import os
+import requests
 
 from ingredient_input import IngredientInputService
 
@@ -402,6 +404,80 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+api_url = os.environ.get("SNAPMEAL_API_URL", "http://127.0.0.1:8004").rstrip("/")
+
+if not st.session_state.get("access_token"):
+    st.title("🥗 SnapMeal")
+    st.subheader("Sign in")
+
+    with st.form("snapmeal_login", clear_on_submit=True):
+        email = st.text_input("Email")
+        password = st.text_input("Password", type="password")
+        submitted = st.form_submit_button("Sign in")
+
+    if submitted:
+        if not email.strip() or not password:
+            st.error("Enter your email and password.")
+        else:
+            try:
+                response = requests.post(
+                    f"{api_url}/auth/login",
+                    json={"email": email.strip(), "password": password},
+                    timeout=5,
+                )
+                if response.status_code == 401:
+                    st.error("Invalid email or password.")
+                else:
+                    response.raise_for_status()
+                    token = response.json().get("access_token")
+                    if token:
+                        st.session_state.access_token = token
+                        st.rerun()
+                    st.error("The API did not return a sign-in token.")
+            except (requests.RequestException, ValueError):
+                st.error("Could not sign in. Check that the SnapMeal API is running.")
+            
+    with st.expander("Create an account"):
+        with st.form("snapmeal_register", clear_on_submit=True):
+            new_username = st.text_input("Username", max_chars=50)
+            new_email = st.text_input("Email")
+            new_password = st.text_input("Password", type="password", max_chars=128)
+            create_account = st.form_submit_button("Create account")
+
+        if create_account:
+            if not new_username.strip() or not new_email.strip():
+                st.error("Enter a username and email.")
+            elif len(new_password) < 8:
+                st.error("Use at least 8 characters for your password.")
+            else:
+                try:
+                    response = requests.post(
+                        f"{api_url}/auth/register",
+                        json={
+                            "username": new_username.strip(),
+                            "email": new_email.strip(),
+                            "password": new_password,
+                        },
+                        timeout=5,
+                    )
+
+                    if response.ok:
+                        st.success("Account created. Sign in using the form above.")
+                    elif response.status_code == 409:
+                        st.error("This email is already registered. Sign in above.")
+                    elif response.status_code == 422:
+                        st.error("Check your email, username, and password.")
+                    else:
+                        st.error("Could not create the account. Check the SnapMeal API.")
+                except requests.RequestException:
+                    st.error("Could not connect to the SnapMeal API.")
+
+    st.stop()
+
+if st.sidebar.button("Sign out"):
+    st.session_state.clear()
+    st.rerun()
+
 
 if "ingredients" not in st.session_state:
     st.session_state.ingredients = []
@@ -425,7 +501,28 @@ service: IngredientInputService = st.session_state.input_service
 
 with st.sidebar:
     st.header("👤 Nutrition Profile")
-    user_name = st.text_input("Name", value="Fatimah")
+
+    try:
+        profile_response = requests.get(
+            f"{api_url}/auth/me",
+            headers={
+                "Authorization": f"Bearer {st.session_state['access_token']}"
+            },
+            timeout=5,
+        )
+
+        if profile_response.status_code == 401:
+            st.session_state.clear()
+            st.rerun()
+
+        profile_response.raise_for_status()
+        user_name = profile_response.json()["username"]
+        st.caption(f"Signed in as {user_name}")
+
+    except (requests.RequestException, ValueError, KeyError):
+        st.error("Could not load your account. Try refreshing the page.")
+        st.stop()
+
     diet_choice = st.selectbox("Diet Type", ALLOWED_DIET_TYPES, index=0)
     goal = st.selectbox(
         "Goal Focus",
