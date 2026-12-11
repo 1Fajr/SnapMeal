@@ -328,6 +328,21 @@ def suggest_swaps_for_ingredient(
 ) -> Dict[str, Any]:
     """Return {'status', 'swaps': [...], 'message'}; status tells the app what to show."""
     diet_type, allergies = _load_user(conn, user_id)
+    return suggest_swaps(ingredient_name, allergies, diet_type, category,
+                         ai_suggest, recipe_ingredients)
+
+
+def suggest_swaps(
+    ingredient_name: str,
+    allergies: Iterable[str],
+    diet_type: Optional[str],
+    category: Optional[str] = None,
+    ai_suggest: Optional[Callable[[str, Optional[str]], List]] = None,
+    recipe_ingredients: Optional[List] = None,
+) -> Dict[str, Any]:
+    """Same as suggest_swaps_for_ingredient, but takes the allergies and diet type
+    directly (no database), so the app can use the values from its profile panel."""
+    allergies = list(allergies or [])
     norm_ing = normalize(ingredient_name)
     if not norm_ing:
         raise ValueError("Ingredient name cannot be empty")

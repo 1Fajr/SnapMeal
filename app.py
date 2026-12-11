@@ -6,6 +6,9 @@ import requests
 import streamlit as st
 from transformers import pipeline
 
+from goal_matching import match_recipes
+from ingredient_swaps import SWAP_CATALOG, suggest_swaps
+from user_profile import ALLERGY_OPTIONS, ALLOWED_DIET_TYPES
 from database.data_access import (
     get_all_recipes,
     get_connection,
@@ -289,10 +292,13 @@ with st.sidebar:
         value=1550,
         step=50,
     )
-    allergies = st.multiselect(
-        "Allergies & Dietary Restrictions",
-        ["Lactose", "Gluten", "Nuts", "Eggs", "Seafood"],
-    )
+    c1, c2, c3 = st.columns(3)
+    target_protein = c1.number_input("Protein (g)", min_value=0, max_value=400, value=120, step=5)
+    target_carbs = c2.number_input("Carbs (g)", min_value=0, max_value=800, value=150, step=5)
+    target_fat = c3.number_input("Fat (g)", min_value=0, max_value=300, value=50, step=5)
+    diet_type = st.selectbox("Diet Type", ALLOWED_DIET_TYPES)
+    # Same allergy list as the User Profile module, so Goal Matching recognises every option
+    allergies = st.multiselect("Allergies", ALLERGY_OPTIONS)
     st.divider()
     st.metric("Active Ingredients", len(st.session_state.ingredients))
     st.metric("Recipes in DB", db_recipe_count)
@@ -452,22 +458,55 @@ with tab2:
             with get_connection() as conn:
                 matched = search_recipes_by_ingredients(conn, st.session_state.ingredients)
 
-            filtered = []
+            # Goal Matching (SDD 5.7): remove recipes with allergens or that break the diet,
+            # then rank the rest by closeness to the user's macro targets.
+            candidates = []
             for rec in matched:
-                ing_lower = {i["name"].lower() for i in rec.get("ingredients", [])}
-                if any(a.lower() in ing_lower for a in allergies):
-                    continue
-                filtered.append(_scale_recipe_for_display(rec, servings))
+                candidate = dict(rec)
+                candidate["nutrition"] = {
+                    "calories": rec.get("calories"),
+                    "protein_g": rec.get("protein_g"),
+                    "carbohydrates_g": rec.get("carbohydrates_g"),
+                    "fat_g": rec.get("fat_g"),
+                }
+                candidates.append(candidate)
+
+            result = match_recipes(
+                candidates,
+                allergies=allergies,
+                diet_type=diet_type,
+                targets={
+                    "calories": target_kcal,
+                    "protein_g": target_protein,
+                    "carbohydrates_g": target_carbs,
+                    "fat_g": target_fat,
+                },
+            )
+
+            filtered = []
+            for rec in result["recipes"]:
+                shown = _scale_recipe_for_display(rec, servings)
+                shown["goal_score"] = rec["goal_score"]
+                shown["goal_match"] = rec["goal_match"]
+                filtered.append(shown)
 
             st.session_state.generated_recipes = filtered
+            st.session_state.excluded_recipes = result["excluded"]
             if not filtered:
                 st.warning("No matching recipes found in the database for these ingredients/allergies.")
             else:
                 st.success(f"Found {len(filtered)} matching recipe(s) for {goal} ({target_kcal} kcal/day):")
 
+        for item in st.session_state.get("excluded_recipes", []):
+            reason = "allergy" if item["reason"] == "allergy" else "diet type"
+            st.error(f"Excluded: {item['title']} ({reason}: {', '.join(item['ingredients'])})")
+
         for idx, rec in enumerate(st.session_state.generated_recipes):
             with st.container(border=True):
                 st.markdown(f"### {rec['title']}")
+                if rec.get("goal_score") is not None:
+                    badge = "Goal match" if rec.get("goal_match") else "Partial match"
+                    st.caption(f"{badge}: {rec['goal_score']} / 100")
                 if rec.get("prep_time_minutes"):
                     st.caption(f"Prep time: {rec['prep_time_minutes']} min | Servings: {rec['servings']}")
                 m1, m2, m3, m4 = st.columns(4)
@@ -490,13 +529,34 @@ with tab3:
         "Enter an ingredient you want to substitute:",
         placeholder="e.g. greek yogurt or bulgur",
     )
-    if st.button("Suggest Substitutes") and missing_item:
+    if st.button("Suggest Substitutes") and missing_item.strip():
+        # Ingredient Swaps module: catalog substitutes filtered by the user's
+        # allergies and diet type from the profile panel.
+        swap_result = suggest_swaps(missing_item, allergies, diet_type)
         restrictions_text = ", ".join(allergies) if allergies else "None"
-        st.info(
-            f"Substitute suggestions for *{missing_item}* "
-            f"(respecting restrictions: {restrictions_text}): "
-            "Choose an alternative with comparable protein and calorie density."
-        )
+        st.caption(f"Allergies: {restrictions_text} | Diet type: {diet_type}")
+
+        if swap_result["status"] == "ok":
+            st.success(f"Safe substitutes for {missing_item.strip()}:")
+            for swap in swap_result["swaps"]:
+                with st.container(border=True):
+                    st.markdown(f"**{swap['to_ingredient'].title()}** ({swap['category']})")
+                    delta = swap.get("nutrition_delta") or {}
+                    if delta:
+                        st.caption(
+                            "Change per serving: "
+                            f"{delta.get('calories', 0):+g} kcal, "
+                            f"{delta.get('protein_g', 0):+g} g protein, "
+                            f"{delta.get('carbohydrates_g', 0):+g} g carbs, "
+                            f"{delta.get('fat_g', 0):+g} g fat"
+                        )
+        elif swap_result["status"] == "no_safe_alternative":
+            st.warning("No safe substitute was found for your allergies and diet type.")
+        else:
+            st.info(
+                "No known substitutes for this ingredient. "
+                "Available: " + ", ".join(sorted(SWAP_CATALOG))
+            )
 
 # --- Tab 4: Favorites ---
 with tab4:
