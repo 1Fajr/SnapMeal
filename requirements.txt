@@ -8,3 +8,6 @@ opencv-python
 Pillow
 requests
 pytest
+streamlit
+transformers
+torch
