@@ -1,375 +1,96 @@
+import os
 from pathlib import Path
+
 from PIL import Image
+import requests
 import streamlit as st
 from transformers import pipeline
-import os
-import requests
 
-from ingredient_input import IngredientInputService
-
-# --- Optional / Safe imports from team modules ---
-try:
-    from user_profile import ALLERGY_OPTIONS, ALLOWED_DIET_TYPES, clean_allergy, clean_diet_type
-except Exception:
-    ALLOWED_DIET_TYPES = ["balanced", "vegetarian", "vegan", "halal", "keto", "low_carb"]
-    ALLERGY_OPTIONS = ["peanuts", "tree nuts", "milk", "eggs", "gluten", "shellfish", "fish", "soy", "sesame"]
-    clean_allergy = lambda x: " ".join(str(x).strip().lower().split())
-    clean_diet_type = lambda x: str(x).strip().lower().replace("-", "_").replace(" ", "_") if x else None
+from database.data_access import (
+    get_all_recipes,
+    get_connection,
+    search_recipes_by_ingredients,
+)
 
 try:
-    from ingredient_swaps import (
-        SWAP_CATALOG,
-        diet_ok,
-        matches_allergy,
-        normalize,
-        violates_diet,
-    )
-    _HAS_SWAPS_MODULE = True
-except Exception:
-    _HAS_SWAPS_MODULE = False
-    SWAP_CATALOG = {}
-    normalize = lambda x: " ".join(str(x).strip().lower().split())
-    matches_allergy = lambda *args, **kwargs: False
-    violates_diet = lambda *args, **kwargs: False
-    diet_ok = lambda *args, **kwargs: True
+    from ingredient_input import IngredientInputService
+except ImportError:
+    class IngredientInputService:
+        def __init__(self, known_ingredients=None, confidence_threshold=0.65):
+            self.known_ingredients = [str(x).strip().lower() for x in (known_ingredients or [])]
+            self.confidence_threshold = float(confidence_threshold)
 
-try:
-    from goal_matching import match_recipes as _external_match_recipes
-    _HAS_GOAL_MATCHING = True
-except Exception:
-    _HAS_GOAL_MATCHING = False
+        def upload_from_gallery(self, file_path: str):
+            p = Path(file_path)
+            return str(p) if p.exists() and p.suffix.lower() in {".jpg", ".jpeg", ".png"} else None
 
-try:
-    from ai_nutrition import calculate_nutrition as _external_calculate_nutrition
-    from ai_nutrition import generate_recipes as _external_generate_recipes
-    from recipe_details import get_recipe_details as _external_get_recipe_details
-    _HAS_BACKEND_RECIPE_MODULES = True
-except Exception:
-    _HAS_BACKEND_RECIPE_MODULES = False
+        def recognize_from_image(self, image_path: str, detections):
+            recognized = []
+            low_conf = False
+            for label, score in (detections or []):
+                clean = str(label).strip().lower()
+                if float(score) >= self.confidence_threshold:
+                    matched = [k for k in self.known_ingredients if k in clean or clean in k]
+                    recognized.extend(matched if matched else [clean])
+                else:
+                    low_conf = True
+            return recognized, low_conf
 
+        def send_image_to_vision_api(self, image_path: str, api_url: str):
+            return [], True
 
-def _fallback_calculate_nutrition(nutrition_data, base_servings, requested_servings):
-    scale = float(requested_servings) / float(base_servings)
-    return {
-        "status": "verified",
-        "servings": requested_servings,
-        "calories": round(float(nutrition_data.get("calories", 0)) * scale, 2),
-        "protein_g": round(float(nutrition_data.get("protein_g", 0)) * scale, 2),
-        "carbohydrates_g": round(float(nutrition_data.get("carbohydrates_g", 0)) * scale, 2),
-        "fat_g": round(float(nutrition_data.get("fat_g", 0)) * scale, 2),
-    }
+        def search_ingredients(self, query: str):
+            q = str(query).strip().lower()
+            if not q:
+                return []
+            return [item for item in self.known_ingredients if q in item]
 
+        def add_manual_ingredients(self, current_list, new_items):
+            out = list(current_list or [])
+            seen = {x.lower() for x in out}
+            for item in (new_items or []):
+                clean = str(item).strip().lower()
+                if clean and clean not in seen:
+                    seen.add(clean)
+                    out.append(clean)
+            return out
 
-def _fallback_get_recipe_details(recipe, requested_servings=None):
-    base_servings = recipe.get("servings", 1)
-    target_servings = requested_servings if requested_servings is not None else base_servings
-    details = {
-        "recipe_id": recipe.get("recipe_id"),
-        "title": recipe["title"],
-        "ingredients": recipe["ingredients"],
-        "instructions": recipe["instructions"],
-        "prep_time_minutes": recipe.get("prep_time_minutes"),
-        "servings": target_servings,
-        "nutrition": None,
-    }
-    if recipe.get("nutrition") is not None:
-        details["nutrition"] = _fallback_calculate_nutrition(
-            recipe["nutrition"], base_servings, target_servings
-        )
-    return details
-
-
-def _fallback_generate_recipes(
-    ingredients,
-    diet_type=None,
-    allergies=None,
-    macro_goals=None,
-    servings=1,
-    ai_provider=None,
-    timeout_seconds=15,
-):
-    clean_ings = [str(x).strip() for x in (ingredients or []) if str(x).strip()]
-    if not clean_ings:
-        return {
-            "ok": False,
-            "error_type": "invalid_input",
-            "message": "At least one confirmed ingredient is required",
-            "recipes": [],
-        }
-
-    payload = {
-        "ingredients": clean_ings,
-        "diet_type": diet_type,
-        "allergies": allergies or [],
-        "macro_goals": macro_goals or {},
-        "servings": servings,
-    }
-    raw = ai_provider(payload, timeout=timeout_seconds)
-    recipes_out = []
-    for rec in raw.get("recipes", []):
-        base_serv = rec.get("servings", 1)
-        nut = _fallback_calculate_nutrition(rec.get("nutrition") or {}, base_serv, servings)
-        item = dict(rec)
-        item["servings"] = servings
-        item["nutrition"] = nut
-        recipes_out.append(item)
-
-    return {
-        "ok": True,
-        "error_type": None,
-        "message": "Recipes generated successfully",
-        "recipes": recipes_out,
-    }
-
-
-def _fallback_match_recipes(candidates, allergies=(), diet_type=None, targets=None, **kwargs):
-    kept = []
-    for rec in candidates or []:
-        if not isinstance(rec, dict):
-            continue
-        item = dict(rec)
-        item["goal_score"] = None
-        item["goal_match"] = None
-        item["allergy_warning"] = []
-        kept.append(item)
-    return {"recipes": kept, "excluded": []}
-
-
-run_generate_recipes = _external_generate_recipes if _HAS_BACKEND_RECIPE_MODULES else _fallback_generate_recipes
-run_get_recipe_details = _external_get_recipe_details if _HAS_BACKEND_RECIPE_MODULES else _fallback_get_recipe_details
-run_match_recipes = _external_match_recipes if _HAS_GOAL_MATCHING else _fallback_match_recipes
-
-
-EXTRA_SWAP_CANDIDATES = {
-    "bulgur": [
-        {
-            "name": "quinoa",
-            "category": "grain",
-            "diet_tags": ["balanced", "vegetarian", "vegan"],
-            "allergens": [],
-            "nutrition_delta": {"calories": 5, "protein_g": 2.0, "carbohydrates_g": -2.0, "fat_g": 0.5},
-        },
-        {
-            "name": "cauliflower rice",
-            "category": "vegetable",
-            "diet_tags": ["balanced", "low_carb", "vegetarian", "vegan", "keto"],
-            "allergens": [],
-            "nutrition_delta": {"calories": -85, "protein_g": -2.0, "carbohydrates_g": -18.0, "fat_g": -0.2},
-        },
-    ],
-    "greek yogurt": [
-        {
-            "name": "coconut yogurt",
-            "category": "plant_yogurt",
-            "diet_tags": ["balanced", "vegetarian", "vegan"],
-            "allergens": [],
-            "nutrition_delta": {"calories": 10, "protein_g": -8.0, "carbohydrates_g": 2.0, "fat_g": 4.0},
-        },
-        {
-            "name": "silken tofu",
-            "category": "legume",
-            "diet_tags": ["balanced", "low_carb", "vegetarian", "vegan", "keto"],
-            "allergens": ["soy"],
-            "nutrition_delta": {"calories": -25, "protein_g": -2.0, "carbohydrates_g": -2.0, "fat_g": -1.0},
-        },
-    ],
-}
-
-
-def find_safe_swaps_local(ingredient_name: str, diet_type: str | None, allergies: list[str]):
-    norm_ing = normalize(ingredient_name)
-    if not norm_ing:
-        return []
-
-    candidates = []
-    if norm_ing in SWAP_CATALOG:
-        candidates.extend(SWAP_CATALOG[norm_ing])
-    if norm_ing in EXTRA_SWAP_CANDIDATES:
-        candidates.extend(EXTRA_SWAP_CANDIDATES[norm_ing])
-
-    safe_swaps = []
-    for cand in candidates:
-        name = normalize(cand["name"])
-        cat = cand.get("category")
-        tags = cand.get("allergens", [])
-        diet_tags = cand.get("diet_tags", [])
-        if matches_allergy(name, allergies, cat, tags):
-            continue
-        if not diet_ok(diet_type, diet_tags, name):
-            continue
-        safe_swaps.append({
-            "to_ingredient": name,
-            "category": cat,
-            "nutrition_delta": cand.get("nutrition_delta", {}),
-            "source": "catalog",
-        })
-    return safe_swaps
-
-
-INGREDIENT_PROMPTS = {
-    "tomato": "a photo of a fresh red tomato",
-    "green bell pepper": "a photo of a fresh green bell pepper",
-    "bell pepper": "a photo of a bell pepper",
-    "chicken breast": "a photo of raw chicken breast meat",
-    "chicken": "a photo of raw chicken",
-    "lettuce": "a photo of fresh green lettuce leaves",
-    "cucumber": "a photo of a fresh cucumber",
-    "onion": "a photo of an onion",
-    "garlic": "a photo of garlic cloves",
-    "eggs": "a photo of eggs",
-    "rice": "a photo of uncooked white rice",
-    "bulgur": "a bowl of dry bulgur wheat",
-    "lentils": "a bowl of lentils",
-    "broccoli": "a photo of fresh green broccoli",
-    "avocado": "a photo of a fresh avocado",
-    "carrot": "a photo of fresh carrots",
-    "potato": "a photo of potatoes",
-    "spinach": "a photo of fresh spinach leaves",
-    "salmon": "a photo of raw salmon fillet",
-    "olive oil": "a bottle of olive oil",
-    "greek yogurt": "a bowl or cup of greek yogurt",
-    "oats": "a bowl of rolled oats",
-    "banana": "a photo of a ripe yellow banana",
-    "apple": "a photo of a fresh apple",
-    "orange": "a photo of a fresh orange",
-    "lemon": "a photo of a fresh yellow lemon",
-    "strawberry": "a photo of fresh red strawberries",
-    "mushroom": "a photo of fresh mushrooms",
-}
-
-RECIPE_TEMPLATES = [
-    {
-        "recipe_id": 1,
-        "title": "Herb-Grilled Chicken with Rice & Roasted Tomato",
-        "ingredients": ["chicken", "rice", "tomato", "garlic", "olive oil"],
-        "base_nutrition": {"calories": 480, "protein_g": 46, "carbohydrates_g": 52, "fat_g": 9},
-        "servings": 1,
-        "prep_time_minutes": 25,
-        "instructions": [
-            "Season chicken with olive oil and garlic.",
-            "Grill until cooked through.",
-            "Serve with cooked rice and roasted tomato.",
-        ],
-    },
-    {
-        "recipe_id": 2,
-        "title": "Stuffed Green Bell Pepper & Bulgur Skillet",
-        "ingredients": ["green bell pepper", "bell pepper", "tomato", "onion", "olive oil"],
-        "base_nutrition": {"calories": 390, "protein_g": 14, "carbohydrates_g": 58, "fat_g": 11},
-        "servings": 1,
-        "prep_time_minutes": 30,
-        "instructions": [
-            "Sauté chopped onion and green bell pepper with olive oil.",
-            "Add diced tomato and simmer until tender.",
-            "Serve warm and season to taste.",
-        ],
-    },
-    {
-        "recipe_id": 3,
-        "title": "High-Protein Egg, Spinach & Avocado Bowl",
-        "ingredients": ["eggs", "spinach", "avocado", "tomato", "olive oil"],
-        "base_nutrition": {"calories": 420, "protein_g": 24, "carbohydrates_g": 12, "fat_g": 30},
-        "servings": 1,
-        "prep_time_minutes": 15,
-        "instructions": [
-            "Wilt spinach and tomato lightly in olive oil.",
-            "Scramble eggs until set.",
-            "Top with sliced avocado before serving.",
-        ],
-    },
-    {
-        "recipe_id": 4,
-        "title": "Baked Salmon with Broccoli & Lemon",
-        "ingredients": ["salmon", "broccoli", "lemon", "garlic", "olive oil"],
-        "base_nutrition": {"calories": 460, "protein_g": 42, "carbohydrates_g": 14, "fat_g": 25},
-        "servings": 1,
-        "prep_time_minutes": 22,
-        "instructions": [
-            "Coat salmon and broccoli florets with olive oil, garlic, and lemon.",
-            "Bake until salmon flakes easily and broccoli is tender-crisp.",
-        ],
-    },
-]
-
-
-def _local_recipe_provider(payload, timeout=15):
-    selected = {normalize(item) for item in payload.get("ingredients", [])}
-    diet_type = clean_diet_type(payload.get("diet_type"))
-    allergies = [clean_allergy(a) for a in payload.get("allergies", []) if str(a).strip()]
-    matched = []
-
-    for tpl in RECIPE_TEMPLATES:
-        tpl_ings = [normalize(x) for x in tpl["ingredients"]]
-        if not (selected & set(tpl_ings)):
-            continue
-        if any(matches_allergy(ing, allergies) or violates_diet(ing, diet_type) for ing in tpl_ings):
-            continue
-        matched.append(
-            {
-                "recipe_id": tpl["recipe_id"],
-                "title": tpl["title"],
-                "ingredients": tpl["ingredients"],
-                "instructions": tpl["instructions"],
-                "servings": tpl["servings"],
-                "prep_time_minutes": tpl["prep_time_minutes"],
-                "nutrition": dict(tpl["base_nutrition"]),
-            }
-        )
-
-    if matched:
-        return {"recipes": matched}
-
-    ing_list = payload.get("ingredients", [])
-    primary = ing_list[0]
-    secondary = ing_list[1] if len(ing_list) > 1 else None
-    title_parts = [primary.title()]
-    if secondary:
-        title_parts.append(secondary.title())
-
-    return {
-        "recipes": [
-            {
-                "recipe_id": 100 + len(ing_list),
-                "title": f"Quick {' & '.join(title_parts)} Bowl",
-                "ingredients": ing_list,
-                "instructions": [
-                    f"Prepare {', '.join(ing_list)} cleanly.",
-                    "Cook or assemble according to your preferred method.",
-                    "Track portions to match your daily calorie and protein target.",
-                ],
-                "servings": 1,
-                "prep_time_minutes": 15,
-                "nutrition": {
-                    "calories": 320,
-                    "protein_g": 22,
-                    "carbohydrates_g": 28,
-                    "fat_g": 12,
-                },
-            }
-        ]
-    }
+        def remove_ingredient(self, current_list, item_to_remove):
+            target = str(item_to_remove).strip().lower()
+            return [x for x in (current_list or []) if x.lower() != target]
 
 
 @st.cache_resource
 def load_vision_classifier():
-    return pipeline(
-        "zero-shot-image-classification",
-        model="openai/clip-vit-base-patch32",
-    )
+    return pipeline("image-classification", model="google/vit-base-patch16-224")
 
 
 def detect_ingredients_locally(image_path: str, top_k: int = 3):
     classifier = load_vision_classifier()
     img = Image.open(image_path).convert("RGB")
-    candidate_labels = list(INGREDIENT_PROMPTS.values())
-    prompt_to_name = {v: k for k, v in INGREDIENT_PROMPTS.items()}
+    preds = classifier(img, top_k=top_k)
+    return [(item["label"].lower(), float(item["score"])) for item in preds]
 
-    preds = classifier(img, candidate_labels=candidate_labels)
-    results = []
-    for item in preds[:top_k]:
-        ingredient_name = prompt_to_name[item["label"]]
-        results.append((ingredient_name, float(item["score"])))
-    return results
+
+def _scale_recipe_for_display(rec: dict, requested_servings: float) -> dict:
+    base_servings = float(rec.get("servings") or 1.0)
+    factor = float(requested_servings) / base_servings if base_servings else 1.0
+    ing_names = [
+        ing["name"] if isinstance(ing, dict) else str(ing)
+        for ing in rec.get("ingredients", [])
+    ]
+    return {
+        "recipe_id": rec.get("recipe_id"),
+        "title": rec["title"],
+        "servings": requested_servings,
+        "prep_time_minutes": rec.get("prep_time_minutes"),
+        "ingredients": ing_names,
+        "instructions": rec.get("instructions", ""),
+        "calories": round(float(rec.get("calories") or 0) * factor, 2),
+        "protein_g": round(float(rec.get("protein_g") or 0) * factor, 2),
+        "carbohydrates_g": round(float(rec.get("carbohydrates_g") or 0) * factor, 2),
+        "fat_g": round(float(rec.get("fat_g") or 0) * factor, 2),
+    }
 
 
 st.set_page_config(
@@ -404,6 +125,7 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+
 api_url = os.environ.get("SNAPMEAL_API_URL", "http://127.0.0.1:8004").rstrip("/")
 
 if not st.session_state.get("access_token"):
@@ -436,7 +158,7 @@ if not st.session_state.get("access_token"):
                     st.error("The API did not return a sign-in token.")
             except (requests.RequestException, ValueError):
                 st.error("Could not sign in. Check that the SnapMeal API is running.")
-            
+
     with st.expander("Create an account"):
         with st.form("snapmeal_register", clear_on_submit=True):
             new_username = st.text_input("Username", max_chars=50)
@@ -479,6 +201,7 @@ if st.sidebar.button("Sign out"):
     st.rerun()
 
 
+# Initialize session state
 if "ingredients" not in st.session_state:
     st.session_state.ingredients = []
 
@@ -488,20 +211,53 @@ if "favorites" not in st.session_state:
 if "generated_recipes" not in st.session_state:
     st.session_state.generated_recipes = []
 
-if "last_detections" not in st.session_state:
-    st.session_state.last_detections = []
-
 if "input_service" not in st.session_state:
     st.session_state.input_service = IngredientInputService(
-        known_ingredients=list(INGREDIENT_PROMPTS.keys()),
-        confidence_threshold=0.45,
+        known_ingredients=[
+            "chicken breast",
+            "chicken",
+            "rice",
+            "tomato",
+            "onion",
+            "garlic",
+            "olive oil",
+            "egg",
+            "eggs",
+            "oats",
+            "greek yogurt",
+            "milk",
+            "broccoli",
+            "salmon",
+            "avocado",
+            "lentils",
+            "bulgur",
+            "pasta",
+            "potato",
+            "carrot",
+            "mushroom",
+            "spinach",
+            "green bell pepper",
+            "bell pepper",
+            "cucumber",
+            "lettuce",
+            "lemon",
+            "orange",
+            "apple",
+            "banana",
+            "strawberry",
+            "cheese",
+        ],
+        confidence_threshold=0.65,
     )
 
 service: IngredientInputService = st.session_state.input_service
 
+with get_connection() as conn:
+    db_recipe_count = len(get_all_recipes(conn))
+
+# Sidebar: User Profile & Nutrition Goals
 with st.sidebar:
     st.header("👤 Nutrition Profile")
-
     try:
         profile_response = requests.get(
             f"{api_url}/auth/me",
@@ -522,33 +278,33 @@ with st.sidebar:
     except (requests.RequestException, ValueError, KeyError):
         st.error("Could not load your account. Try refreshing the page.")
         st.stop()
-
-    diet_choice = st.selectbox("Diet Type", ALLOWED_DIET_TYPES, index=0)
     goal = st.selectbox(
-        "Goal Focus",
+        "Goal",
         ["Cutting (Caloric Deficit)", "Maintenance", "Muscle Gain (Surplus)"],
     )
     target_kcal = st.number_input(
         "Daily Calorie Target (kcal)",
-        min_value=800,
-        max_value=6000,
+        min_value=1000,
+        max_value=4500,
         value=1550,
         step=50,
     )
     allergies = st.multiselect(
         "Allergies & Dietary Restrictions",
-        ALLERGY_OPTIONS,
+        ["Lactose", "Gluten", "Nuts", "Eggs", "Seafood"],
     )
     st.divider()
     st.metric("Active Ingredients", len(st.session_state.ingredients))
-    st.metric("Curated Recipe Templates", len(RECIPE_TEMPLATES))
+    st.metric("Recipes in DB", db_recipe_count)
 
+# Main Title
 st.markdown('<div class="main-header">🥗 SnapMeal</div>', unsafe_allow_html=True)
 st.markdown(
     '<div class="sub-header">Snap or upload your ingredients, manage your list, and get macro-aligned recipes</div>',
     unsafe_allow_html=True,
 )
 
+# Navigation Tabs
 tab1, tab2, tab3, tab4 = st.tabs([
     "📸 Ingredient Input",
     "🍳 Recipe Recommendations",
@@ -556,6 +312,7 @@ tab1, tab2, tab3, tab4 = st.tabs([
     "⭐ Favorites",
 ])
 
+# --- Tab 1: Ingredient Input (Member 3) ---
 with tab1:
     col_cam, col_manual = st.columns([1.1, 1], gap="large")
 
@@ -576,6 +333,17 @@ with tab1:
         else:
             uploaded_file = st.camera_input("Take a photo of your ingredients")
 
+        detection_mode = st.selectbox(
+            "Detection mode:",
+            ["Local Vision Model (Auto)", "External Vision API"],
+        )
+        vision_api_url = ""
+        if detection_mode == "External Vision API":
+            vision_api_url = st.text_input(
+                "Vision API Endpoint",
+                placeholder="https://your-vision-api/detect",
+            )
+
         if uploaded_file is not None:
             temp_path = Path("temp_uploaded_ingredient.jpg")
             temp_path.write_bytes(uploaded_file.getbuffer())
@@ -584,15 +352,21 @@ with tab1:
             if valid_path:
                 st.image(uploaded_file, caption="Image ready for detection", use_container_width=True)
                 if st.button("🔍 Detect Ingredients", type="primary", use_container_width=True):
-                    with st.spinner("Analyzing ingredient with CLIP..."):
-                        try:
-                            detections = detect_ingredients_locally(valid_path, top_k=3)
-                            api_fallback = False
-                        except Exception as e:
-                            st.error(f"Local model error: {e}")
-                            detections, api_fallback = [], True
+                    if detection_mode == "Local Vision Model (Auto)":
+                        with st.spinner("Analyzing image locally..."):
+                            try:
+                                detections = detect_ingredients_locally(valid_path, top_k=3)
+                                api_fallback = False
+                            except Exception:
+                                detections, api_fallback = [], True
+                    elif vision_api_url.strip():
+                        with st.spinner("Sending image to Vision API..."):
+                            detections, api_fallback = service.send_image_to_vision_api(
+                                valid_path, api_url=vision_api_url.strip()
+                            )
+                    else:
+                        detections, api_fallback = [], True
 
-                    st.session_state.last_detections = detections
                     recognized, recog_fallback = service.recognize_from_image(
                         valid_path, detections
                     )
@@ -607,17 +381,9 @@ with tab1:
 
                     if needs_fallback:
                         st.warning(
-                            "Confidence was below threshold. Check Top predictions below or add manually."
+                            "Could not confidently identify the ingredient automatically. "
+                            "Use Search or Manual Entry on the right to add or adjust it."
                         )
-
-                if st.session_state.last_detections:
-                    st.caption(
-                        "Top predictions: "
-                        + ", ".join(
-                            f"{name} ({score:.2f})"
-                            for name, score in st.session_state.last_detections
-                        )
-                    )
             else:
                 st.error("Unsupported image format or corrupted file.")
 
@@ -625,7 +391,7 @@ with tab1:
         st.subheader("2. Search & Manual Entry")
         search_query = st.text_input(
             "Search known ingredients:",
-            placeholder="Type e.g. chicken, tomato, or pepper...",
+            placeholder="Type e.g. chicken, tom, or pepper...",
         )
         if search_query:
             matches = service.search_ingredients(search_query)
@@ -641,7 +407,7 @@ with tab1:
 
         manual_text = st.text_input(
             "Or enter ingredients manually (comma-separated):",
-            placeholder="tomato, green bell pepper, chicken",
+            placeholder="green bell pepper, rice, garlic",
         )
         if st.button("Add to Ingredient List", use_container_width=True):
             items = [item.strip() for item in manual_text.split(",") if item.strip()]
@@ -674,90 +440,65 @@ with tab1:
     else:
         st.info("No ingredients added yet. Capture a photo, upload an image, or add items manually.")
 
+# --- Tab 2: Recipe Recommendations ---
 with tab2:
     st.subheader("🍳 Recipe Recommendations")
-    st.caption(
-        f"Built-in recipe templates: {len(RECIPE_TEMPLATES)} | "
-        f"Goal matching: {'Active' if _HAS_GOAL_MATCHING else 'Fallback'} | "
-        f"Swaps module: {'Active' if _HAS_SWAPS_MODULE else 'Fallback'}"
-    )
-
     servings = st.number_input("Servings", min_value=0.5, max_value=10.0, value=1.0, step=0.5)
 
     if not st.session_state.ingredients:
         st.warning("Add ingredients in the Ingredient Input tab first to generate recipes.")
     else:
         if st.button("✨ Generate Recipes", type="primary"):
-            result = run_generate_recipes(
-                ingredients=st.session_state.ingredients,
-                diet_type=diet_choice,
-                allergies=allergies,
-                macro_goals={"calories": target_kcal},
-                servings=servings,
-                ai_provider=_local_recipe_provider,
-            )
-            if result["ok"]:
-                detailed = [
-                    run_get_recipe_details(rec, requested_servings=servings)
-                    for rec in result["recipes"]
-                ]
-                matched_res = run_match_recipes(
-                    detailed,
-                    allergies=allergies,
-                    diet_type=diet_choice,
-                    targets={"daily_calorie_goal": target_kcal},
-                )
-                st.session_state.generated_recipes = matched_res.get("recipes", detailed)
+            with get_connection() as conn:
+                matched = search_recipes_by_ingredients(conn, st.session_state.ingredients)
+
+            filtered = []
+            for rec in matched:
+                ing_lower = {i["name"].lower() for i in rec.get("ingredients", [])}
+                if any(a.lower() in ing_lower for a in allergies):
+                    continue
+                filtered.append(_scale_recipe_for_display(rec, servings))
+
+            st.session_state.generated_recipes = filtered
+            if not filtered:
+                st.warning("No matching recipes found in the database for these ingredients/allergies.")
             else:
-                st.error(result["message"])
+                st.success(f"Found {len(filtered)} matching recipe(s) for {goal} ({target_kcal} kcal/day):")
 
         for idx, rec in enumerate(st.session_state.generated_recipes):
             with st.container(border=True):
                 st.markdown(f"### {rec['title']}")
-                if rec.get("goal_score") is not None:
-                    st.caption(f"Goal Match Score: {rec['goal_score']}/100")
-                nut = rec.get("nutrition") or {}
+                if rec.get("prep_time_minutes"):
+                    st.caption(f"Prep time: {rec['prep_time_minutes']} min | Servings: {rec['servings']}")
                 m1, m2, m3, m4 = st.columns(4)
-                m1.metric("Calories", f"{nut.get('calories', 0)} kcal")
-                m2.metric("Protein", f"{nut.get('protein_g', 0)} g")
-                m3.metric("Carbs", f"{nut.get('carbohydrates_g', 0)} g")
-                m4.metric("Fat", f"{nut.get('fat_g', 0)} g")
-                st.write("**Ingredients:**", ", ".join(rec["ingredients"]))
-                steps = rec["instructions"] if isinstance(rec["instructions"], list) else [rec["instructions"]]
-                st.write("**Preparation Steps:**", " ".join(f"{i+1}. {s}" for i, s in enumerate(steps)))
+                m1.metric("Calories", f"{rec['calories']} kcal")
+                m2.metric("Protein", f"{rec['protein_g']} g")
+                m3.metric("Carbs", f"{rec['carbohydrates_g']} g")
+                m4.metric("Fat", f"{rec['fat_g']} g")
+                st.write("*Ingredients Used:*", ", ".join(rec["ingredients"]))
+                st.write("*Preparation Steps:*", rec["instructions"])
                 if st.button("⭐ Save to Favorites", key=f"fav_{idx}_{rec['title']}"):
-                    recipe_entry = f"{rec['title']} ({nut.get('calories', 0)} kcal)"
+                    recipe_entry = f"{rec['title']} ({rec['calories']} kcal)"
                     if recipe_entry not in st.session_state.favorites:
                         st.session_state.favorites.append(recipe_entry)
                         st.toast("Saved to Favorites!")
 
+# --- Tab 3: Ingredient Swaps ---
 with tab3:
     st.subheader("🔄 Ingredient Swaps")
     missing_item = st.text_input(
         "Enter an ingredient you want to substitute:",
-        placeholder="e.g. milk, cheese, rice, egg, bulgur, or greek yogurt",
+        placeholder="e.g. greek yogurt or bulgur",
     )
     if st.button("Suggest Substitutes") and missing_item:
-        swaps = find_safe_swaps_local(missing_item, diet_choice, allergies)
-        if swaps:
-            for sw in swaps:
-                delta_str = ""
-                if sw.get("nutrition_delta"):
-                    d = sw["nutrition_delta"]
-                    delta_str = (
-                        f" | Δ kcal: {d.get('calories', 0):+g}, "
-                        f"Δ P: {d.get('protein_g', 0):+g}g, "
-                        f"Δ C: {d.get('carbohydrates_g', 0):+g}g, "
-                        f"Δ F: {d.get('fat_g', 0):+g}g"
-                    )
-                st.success(f"**{sw['to_ingredient'].title()}** ({sw.get('category') or 'substitute'}){delta_str}")
-        else:
-            restrictions_text = ", ".join(allergies) if allergies else "None"
-            st.warning(
-                f"No safe catalog substitutes found for **{missing_item}** "
-                f"with diet **{diet_choice}** and allergies **{restrictions_text}**."
-            )
+        restrictions_text = ", ".join(allergies) if allergies else "None"
+        st.info(
+            f"Substitute suggestions for *{missing_item}* "
+            f"(respecting restrictions: {restrictions_text}): "
+            "Choose an alternative with comparable protein and calorie density."
+        )
 
+# --- Tab 4: Favorites ---
 with tab4:
     st.subheader("⭐ Saved Favorites")
     if st.session_state.favorites:
